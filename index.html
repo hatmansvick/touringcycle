@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#173c35"><title>TouringCycle — Bicycle Touring Planner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--ink:#182521;--muted:#65736d;--green:#173c35;--lime:#c8e28a;--paper:#f4f6f1;--line:#dce3da;--white:#fff;--orange:#d88745}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:var(--green);color:white;padding:15px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{font-weight:800;font-size:20px;letter-spacing:.2px}.brand span{color:var(--lime)}.tag{font-size:12px;color:#d8e5dd}
+main{display:grid;grid-template-columns:370px 1fr;min-height:calc(100vh - 60px)}
+aside{padding:18px;overflow:auto;max-height:calc(100vh - 60px);border-right:1px solid var(--line)}
+section{background:white;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:13px}
+h2{font-size:15px;margin:0 0 12px}label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin:9px 0 4px}
+input,select,button{font:inherit}input,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.checks{display:flex;flex-wrap:wrap;gap:7px}.chip{font-size:12px;background:#edf2e9;border-radius:30px;padding:6px 9px}
+button{border:0;border-radius:9px;padding:10px 12px;font-weight:700;cursor:pointer;background:var(--green);color:white}
+button.secondary{background:#e9eee8;color:var(--green);border:1px solid var(--line)}button.orange{background:var(--orange)}
+.actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}.actions button{flex:1;min-width:110px}
+#map{height:calc(100vh - 60px);min-height:520px;background:#dce7df}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.stat{background:#f1f5ef;padding:10px;border-radius:9px}.stat b{display:block;font-size:19px}.stat small{color:var(--muted);font-size:11px}
+#days{font-size:13px}.day{padding:8px 0;border-bottom:1px solid var(--line)}.day:last-child{border:0}
+#status{font-size:12px;color:var(--muted);min-height:18px;margin-top:8px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:8px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+footer{font-size:11px;color:var(--muted);padding:4px 2px}
+@media(max-width:850px){main{display:flex;flex-direction:column}aside{max-height:none;order:2;border-right:0}#map{height:48vh;min-height:330px;order:1}header{position:sticky;top:0;z-index:1000}}
+</style>
+</head>
+<body>
+<header><div><div class="brand">Touring<span>Cycle</span></div><div class="tag">Plan farther. Ride smarter.</div></div><div class="tag">Bicycle touring planner · MVP 0.1</div></header>
+<main>
+<aside>
+<section>
+<h2>1 · Build your route</h2>
+<label for="start">Starting point</label><input id="start" placeholder="City, address, or landmark">
+<label for="end">Destination</label><input id="end" placeholder="City, address, or landmark">
+<div class="row">
+<div><label for="profile">Ride style</label><select id="profile"><option value="trekking">Touring / mixed surface (cycle routes)</option><option value="fastbike-verylowtraffic">Bicycle-friendly / very low traffic</option><option value="fastbike">Road / fast gravel</option><option value="mtb">Mountain / rough trails</option></select></div>
+<div><label for="daily">Daily target (miles)</label><input id="daily" type="number" min="10" max="120" value="45"></div>
+</div>
+<label>Preferred surfaces</label><div class="checks"><span class="chip">Gravel</span><span class="chip">Dirt roads</span><span class="chip">Pavement</span><span class="chip">Singletrack</span><span class="chip">Bike paths</span></div>
+<label>Road comfort & cycling infrastructure</label><div class="checks"><span class="chip">Protected cycle tracks</span><span class="chip">Painted bike lanes</span><span class="chip">Low-traffic streets</span><span class="chip">Signed bicycle routes</span></div>
+<div class="tag" style="color:var(--muted);margin-top:5px">The low-traffic profile favors quieter roads; the touring profile considers bicycle routes and mapped cycling access. Use the road-layer controls to inspect bike lanes and bicycle-priority roads. Coverage depends on OpenStreetMap data.</div>
+<div class="actions"><button id="routeBtn">Create route</button><button class="secondary" id="locBtn">Use my location</button></div>
+<div id="status" role="status">Enter a start and destination to begin. You can also tap the map to add route points.</div>
+</section>
+<section>
+<h2>2 · Trip overview</h2>
+<div class="stats"><div class="stat"><b id="miles">—</b><small>Total miles</small></div><div class="stat"><b id="climb">—</b><small>Elevation gain</small></div><div class="stat"><b id="nights">—</b><small>Ride days</small></div></div>
+<div id="days" style="margin-top:10px;color:var(--muted)">Your daily itinerary will appear here.</div>
+<div class="actions"><button class="secondary" id="compareBtn">Compare route safety</button></div><div id="scoreResults" style="margin-top:10px;color:var(--muted);font-size:13px">Create a route, then compare route profiles using mapped road and bicycle-infrastructure data.</div>
+</section>
+<section>
+<h2>3 · Find touring essentials</h2>
+<div class="checks"><span class="chip">Campsites</span><span class="chip">Water</span><span class="chip">Food</span><span class="chip">Bike shops</span></div>
+<div class="actions"><button class="secondary" id="campBtn">Show camping</button><button class="secondary" id="waterBtn">Show water & food</button></div>
+<div class="actions"><button class="secondary" id="lanesBtn">Bike lanes & protected paths</button><button class="secondary" id="friendlyBtn">Bicycle-friendly roads</button></div>
+<div class="actions"><button class="secondary" id="clearRoads">Clear road layers</button></div>
+<div class="legend"><span><i class="dot" style="background:#087f5b"></i>Protected track / cycleway</span><span><i class="dot" style="background:#e0a126"></i>Painted / shared lane</span><span><i class="dot" style="background:#3976b8"></i>Quiet-road candidate</span><span><i class="dot" style="background:#8054a6"></i>Bicycle street</span></div>
+<div class="actions"><button class="secondary" id="shopBtn">Bike shops</button><button class="secondary" id="clearPoi">Clear places</button></div>
+</section>
+<section>
+<h2>4 · Save & navigate</h2>
+<div class="actions"><button id="gpxBtn">Download GPX</button><button class="secondary" id="saveBtn">Save trip</button><button class="secondary" id="loadBtn">Load saved</button></div>
+<div class="actions"><button class="secondary" id="importBtn">Import GPX</button><button class="secondary" id="offlineBtn">Prepare offline</button></div>
+<input id="gpxFile" type="file" accept=".gpx,application/gpx+xml" hidden>
+<div id="offlineStatus" class="tag" style="color:var(--muted);margin-top:8px">Offline mode: map tiles and route services require an internet connection unless previously cached.</div>
+</section>
+<footer>Maps © OpenStreetMap contributors. Routing by BRouter. Places from OpenStreetMap. Always verify road access, camping rules, water availability, and trail legality before departure.</footer>
+</aside>
+<div id="map" aria-label="Interactive cycling map"></div>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const map=L.map('map').setView([39.5,-98.35],4);
+const tiles=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+let routeLayer=null, markers=[], poiLayer=L.layerGroup().addTo(map), roadLayer=L.layerGroup().addTo(map), routeCoords=[], routePoints=[], routeMiles=0, routeName='TouringCycle route';
+const profileNames={trekking:'Touring / mixed surface', 'fastbike-verylowtraffic':'Very low traffic', fastbike:'Road / fast gravel', mtb:'Mountain / rough trails'};
+const status=t=>$('status').textContent=t;
+const miles=m=>`${m.toFixed(1)} mi`;
+function clearRoute(){if(routeLayer)map.removeLayer(routeLayer);routeLayer=null;routeCoords=[];routeMiles=0;routePoints=[];$('miles').textContent='—';$('climb').textContent='—';$('nights').textContent='—';$('days').textContent='Your daily itinerary will appear here.'}
+async function geocode(q){let u='https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q);let r=await fetch(u,{headers:{'Accept-Language':'en'}});let a=await r.json();if(!a.length)throw Error('Could not find: '+q);return [+a[0].lat,+a[0].lon]}
+async function route(){
+ const a=$('start').value.trim(),b=$('end').value.trim();if(!a||!b){status('Please enter both a starting point and destination.');return}
+ $('routeBtn').disabled=true;status('Finding locations and calculating a bicycle route…');
+ try{
+  const s=await geocode(a),e=await geocode(b),profile=$('profile').value;
+  const url=`https://brouter.de/brouter?lonlats=${s[1]},${s[0]}|${e[1]},${e[0]}&profile=${profile}&alternativeidx=0&format=geojson`;
+  const res=await fetch(url);if(!res.ok)throw Error('Routing service returned '+res.status);
+  const gj=await res.json();const feat=gj.features?.[0];if(!feat)throw Error('No route found for this ride style.');
+  const coords=feat.geometry.coordinates.map(c=>[c[1],c[0]]);routeCoords=coords;routePoints=[s,e];$('scoreResults').textContent='Route ready. Select Compare route safety to evaluate alternative profiles.';
+  const km=feat.properties?.['track-length']||feat.properties?.['distance']||0;routeMiles=km?km/1.609344:calcDistance(coords);
+  if(routeLayer)map.removeLayer(routeLayer);
+  routeLayer=L.polyline(coords,{color:'#18745b',weight:5,opacity:.9}).addTo(map);
+  L.marker(s).addTo(map).bindPopup('Start: '+a);L.marker(e).addTo(map).bindPopup('Finish: '+b);
+  map.fitBounds(routeLayer.getBounds(),{padding:[30,30]});
+  $('miles').textContent=miles(routeMiles);$('nights').textContent=Math.ceil(routeMiles/Math.max(10,+$('daily').value||45));
+  makeDays();await getElevation(coords);
+  status('Route created. Check the line against local access restrictions and current conditions.');
+ }catch(err){status(err.message+'. Try a more specific place name or another ride style.')}
+ finally{$('routeBtn').disabled=false}
+}
+async function scoreRoute(coords){
+ // Sample the route and inspect nearby OSM road tags. This is a heuristic, not a safety guarantee.
+ const samples=coords.filter((_,i)=>i%Math.max(1,Math.floor(coords.length/18))===0).slice(0,18);
+ const selectors=samples.map(p=>`way(around:90,${p[0]},${p[1]})[highway];`);
+ const q='[out:json][timeout:35];('+selectors.join('')+');out geom;';
+ const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)});
+ if(!r.ok)throw Error('Road-tag lookup unavailable');const data=await r.json();
+ const ways=(data.elements||[]).filter(x=>x.type==='way'&&x.geometry);
+ let total=0,matched=0,infra=0,highStress=0,notes={protected:0,lane:0,quiet:0,major:0,unknown:0};
+ for(const pt of samples){let best=null,bestD=Infinity;
+  for(const w of ways){let d=Infinity;for(const g of w.geometry){const dy=(g.lat-pt[0])*111000,dx=(g.lon-pt[1])*111000*Math.cos(pt[0]*Math.PI/180);d=Math.min(d,Math.hypot(dx,dy))}if(d<bestD){bestD=d;best=w}}
+  if(!best||bestD>90){notes.unknown++;continue}matched++;const t=best.tags||{},h=t.highway||'',cy=[t.cycleway,t['cycleway:left'],t['cycleway:right'],t['cycleway:both']].filter(Boolean).join(' '),speed=parseInt((t.maxspeed||'').match(/\d+/)?.[0]||'0');
+  let score=70;
+  if(h==='cycleway'||/track/.test(cy)){score+=25;infra++;notes.protected++}
+  else if(/lane|buffered_lane|shared_lane|share_busway/.test(cy)){score+=15;infra++;notes.lane++}
+  else if(t.bicycle_road==='yes'||t.cyclestreet==='yes'){score+=22;infra++;notes.quiet++}
+  else if(['living_street','residential','service','track','unclassified'].includes(h)){score+=12;notes.quiet++}
+  else if(h==='tertiary'){score+=5;notes.quiet++}
+  else if(h==='secondary'){score-=10;highStress++}
+  else if(['primary','trunk','motorway','motorway_link','primary_link'].includes(h)){score-=35;highStress++;notes.major++}
+  else if(h==='tertiary_link'||h==='secondary_link'){score-=15;highStress++}
+  if(speed>50)score-=15;else if(speed>0&&speed<=30)score+=5;
+  if(t.foot==='no'&&t.bicycle==='no')score-=45;
+  if(t.bicycle==='designated'||t.bicycle==='yes')score+=4;
+  total+=Math.max(0,Math.min(100,score));
+ }
+ return {score:matched?Math.round(total/matched):null,coverage:Math.round(matched/samples.length*100),matched,samples:samples.length,infra,highStress,notes};
+}
+function scoreLabel(n){return n>=85?'Excellent mapped cycling comfort':n>=70?'Good candidate':n>=55?'Mixed conditions':'Potentially stressful; review carefully'}
+async function compareRoutes(){
+ if(!routePoints.length){status('Create a route from start and destination first; imported GPX routes cannot yet generate profile alternatives.');return}
+ $('compareBtn').disabled=true;$('scoreResults').textContent='Calculating route alternatives and checking nearby OpenStreetMap road tags…';
+ const start=routePoints[0],end=routePoints[1],profiles=['trekking','fastbike-verylowtraffic','fastbike'];let results=[];
+ try{
+  for(const profile of profiles){
+   const url=`https://brouter.de/brouter?lonlats=${start[1]},${start[0]}|${end[1]},${end[0]}&profile=${profile}&alternativeidx=0&format=geojson`;
+   const resp=await fetch(url);if(!resp.ok)continue;const gj=await resp.json(),f=gj.features?.[0];if(!f)continue;
+   const coords=f.geometry.coordinates.map(c=>[c[1],c[0]]),km=f.properties?.['track-length']||f.properties?.distance||0,dist=km?km/1.609344:calcDistance(coords);
+   const sc=await scoreRoute(coords);results.push({profile,dist,coords,...sc});
+  }
+  if(!results.length)throw Error('No alternative routes returned');
+  results.sort((a,b)=>(b.score??-1)-(a.score??-1));
+  $('scoreResults').innerHTML=results.map((x,i)=>`<div style="padding:9px 0;border-bottom:1px solid #dce3da"><b>${i===0?'★ Recommended candidate · ':''}${profileNames[x.profile]}</b><div style="display:flex;justify-content:space-between;gap:8px;margin:4px 0"><span>${x.score===null?'Score unavailable':x.score+'/100 · '+scoreLabel(x.score)}</span><b>${miles(x.dist)}</b></div><div style="height:7px;background:#e9eee8;border-radius:8px;overflow:hidden"><div style="height:100%;width:${x.score||0}%;background:${x.score>=75?'#18745b':x.score>=55?'#d89a32':'#c36a4a'}"></div></div><small>${x.coverage}% of sampled points matched to mapped roads · ${x.infra} samples with mapped bike infrastructure · ${x.highStress} higher-stress road samples</small></div>`).join('')+'<p style="font-size:11px">Scores are comparative heuristics based on nearby mapped OSM road classes, bicycle-lane tags and speed-limit tags. They do not use live traffic, crash history, shoulder width, lighting, pavement condition or actual traffic counts. A low coverage score means the result is uncertain. Inspect the route and local conditions before riding.</p>';
+  const best=results[0];if(best.score!==null&&confirm(`The highest-scoring candidate is ${profileNames[best.profile]} (${best.score}/100), ${miles(best.dist)}. Replace the displayed route with this candidate?`)){routeCoords=best.coords;routeMiles=best.dist;if(routeLayer)map.removeLayer(routeLayer);routeLayer=L.polyline(routeCoords,{color:'#18745b',weight:5}).addTo(map);map.fitBounds(routeLayer.getBounds());$('miles').textContent=miles(routeMiles);makeDays();await getElevation(routeCoords);}
+  status('Route comparison complete. Highest score is a planning hint, not a safety certification.');
+ }catch(e){$('scoreResults').textContent='Could not compare routes: '+e.message+'. Try again later; public routing and map-data services may be busy.';status('Route comparison could not be completed.')}
+ finally{$('compareBtn').disabled=false}
+}
+function calcDistance(c){let d=0;for(let i=1;i<c.length;i++){let [a,b]=c[i-1],[x,y]=c[i];let rad=n=>n*Math.PI/180;let h=Math.sin(rad(x-a)/2)**2+Math.cos(rad(a))*Math.cos(rad(x))*Math.sin(rad(y-b)/2)**2;d+=6371*2*Math.asin(Math.sqrt(h))}return d/1.609344}
+function makeDays(){let daily=Math.max(10,+$('daily').value||45),n=Math.ceil(routeMiles/daily);$('nights').textContent=n;let out='';for(let i=0;i<n;i++){let d=Math.min(daily,routeMiles-i*daily);out+=`<div class="day"><b>Day ${i+1}</b> · ${miles(d)} <span style="float:right">${Math.round((i+1)*100/n)}% cumulative</span></div>`}$('days').innerHTML=out}
+async function getElevation(coords){try{let sample=coords.filter((_,i)=>i%Math.max(1,Math.floor(coords.length/80))===0).slice(0,100);let r=await fetch('https://api.open-elevation.com/api/v1/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({locations:sample.map(p=>({latitude:p[0],longitude:p[1]}))})});let j=await r.json();let gain=0;for(let i=1;i<j.results.length;i++){let d=j.results[i].elevation-j.results[i-1].elevation;if(d>0)gain+=d}$('climb').textContent=Math.round(gain*3.28084).toLocaleString()+' ft'}catch(e){$('climb').textContent='N/A'}}
+async function showRoadInfrastructure(mode){
+ if(!routeCoords.length){status('Create or import a route first.');return}
+ status('Loading mapped bicycle lanes and bicycle-friendly roads near your route…');roadLayer.clearLayers();
+ const step=Math.max(1,Math.floor(routeCoords.length/14)),pts=routeCoords.filter((_,i)=>i%step===0).slice(0,14);
+ const selectors=[];
+ for(const p of pts){const a=p[0],b=p[1],r=mode==='lanes'?900:700;
+  if(mode==='lanes') selectors.push(`way(around:${r},${a},${b})[highway=cycleway];way(around:${r},${a},${b})[cycleway~"lane|track|buffered_lane|shared_lane|share_busway|opposite"];way(around:${r},${a},${b})[cycleway:left~"lane|track|buffered_lane"];way(around:${r},${a},${b})[cycleway:right~"lane|track|buffered_lane"];way(around:${r},${a},${b})[cycleway:both~"lane|track|buffered_lane"];way(around:${r},${a},${b})[bicycle_road=yes];way(around:${r},${a},${b})[cyclestreet=yes];`);
+  else selectors.push(`way(around:${r},${a},${b})[bicycle_road=yes];way(around:${r},${a},${b})[cyclestreet=yes];way(around:${r},${a},${b})[highway~"residential|living_street|unclassified|tertiary|service|track"];way(around:${r},${a},${b})[route=bicycle];`);
+ }
+ const query='[out:json][timeout:35];('+selectors.join('')+');out geom;';
+ try{const resp=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(query)});if(!resp.ok)throw Error('Overpass response '+resp.status);const data=await resp.json();let seen=new Set(),count=0;
+  for(const el of data.elements||[]){if(el.type!=='way'||!el.geometry||seen.has(el.id))continue;seen.add(el.id);const t=el.tags||{},v=[t.cycleway,t['cycleway:left'],t['cycleway:right'],t['cycleway:both']].filter(Boolean).join(' ');let color='#3976b8',label='Potentially lower-traffic road (verify traffic and speed)';
+   if(t.bicycle_road==='yes'||t.cyclestreet==='yes'){color='#8054a6';label='Bicycle street / bicycle-priority road'}
+   else if(t.highway==='cycleway'||/track/.test(v)){color='#087f5b';label='Dedicated cycleway or protected track'}
+   else if(/lane|buffered_lane|shared_lane|share_busway/.test(v)){color='#e0a126';label='Mapped on-road bicycle lane / shared lane'}
+   else if(mode==='lanes')continue;
+   const coords=el.geometry.map(g=>[g.lat,g.lon]);L.polyline(coords,{color,weight:mode==='lanes'?5:3,opacity:.82,dashArray:mode==='friendly'&&color==='#3976b8'?'6 6':null}).bindPopup(`<b>${label}</b><br>${t.name||t.highway||'Unnamed way'}<br>Surface: ${t.surface||'not mapped'}<br>Speed limit: ${t.maxspeed||'not mapped'}`).addTo(roadLayer);count++;
+  }
+  status(`${count} mapped road segments displayed. Blue quiet-road candidates are only a proxy—not a verified traffic-safety rating.`);
+ }catch(err){status('Could not load road infrastructure. Overpass may be busy; try again later.')}
+}
+function addPoi(lat,lon,title,kind){let color=kind==='camp'?'#d88745':kind==='water'?'#287bb5':'#7156a5';let m=L.circleMarker([lat,lon],{radius:7,color,fillColor:color,fillOpacity:.9}).bindPopup(title);poiLayer.addLayer(m)}
+async function findPois(kind){
+ if(!routeCoords.length){status('Create or import a route first.');return}
+ status('Searching OpenStreetMap for touring stops…');poiLayer.clearLayers();
+ let step=Math.max(1,Math.floor(routeCoords.length/12)),pts=routeCoords.filter((_,i)=>i%step===0).slice(0,12);
+ let around=pts.map(p=>`around:1800,${p[0]},${p[1]}`).join('');
+ let selector=kind==='camp'?'node(around:1800,0,0)[tourism~"camp_site|caravan_site"];':'';
+ let query;
+ if(kind==='camp')query='[out:json][timeout:25];('+pts.map(p=>`node(around:1800,${p[0]},${p[1]})[tourism~"camp_site|caravan_site"];way(around:1800,${p[0]},${p[1]})[tourism~"camp_site|caravan_site"];`).join('')+');out center;';
+ if(kind==='water')query='[out:json][timeout:25];('+pts.map(p=>`node(around:1800,${p[0]},${p[1]})[amenity~"drinking_water|fountain"];node(around:1800,${p[0]},${p[1]})[shop~"supermarket|convenience"];`).join('')+');out center;';
+ if(kind==='shop')query='[out:json][timeout:25];('+pts.map(p=>`node(around:1800,${p[0]},${p[1]})[shop=bicycle];node(around:1800,${p[0]},${p[1]})[service:bicycle:repair=yes];`).join('')+');out center;';
+ try{let r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(query)});let j=await r.json();j.elements.forEach(x=>{let lat=x.lat??x.center?.lat,lon=x.lon??x.center?.lon;if(lat&&lon){let t=x.tags||{},name=t.name||t.amenity||t.shop||t.tourism||'Touring stop';addPoi(lat,lon,name,kind==='camp'?'camp':kind==='water'?'water':'shop')}});status(`${j.elements.length} mapped places found. Open a marker for details; listings may be incomplete or outdated.`)}catch(e){status('Place search failed. Please try again later.')}
+}
+function exportGPX(){if(!routeCoords.length){status('No route to export yet.');return}let pts=routeCoords.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}"></trkpt>`).join('');let xml=`<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="TouringCycle" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${routeName}</name><trkseg>${pts}</trkseg></trk></gpx>`;download(xml,'touringcycle-route.gpx','application/gpx+xml')}
+function download(data,name,type){let a=document.createElement('a'),u=URL.createObjectURL(new Blob([data],{type}));a.href=u;a.download=name;a.click();URL.revokeObjectURL(u)}
+function save(){if(!routeCoords.length){status('Create or import a route before saving.');return}localStorage.setItem('touringcycle-trip',JSON.stringify({coords:routeCoords,miles:routeMiles,start:$('start').value,end:$('end').value,profile:$('profile').value,daily:$('daily').value}));status('Trip saved on this device.')}
+function load(){let x=localStorage.getItem('touringcycle-trip');if(!x){status('No saved trip found on this device.');return}let t=JSON.parse(x);routeCoords=t.coords;routeMiles=t.miles;$('start').value=t.start;$('end').value=t.end;$('profile').value=t.profile;$('daily').value=t.daily;if(routeLayer)map.removeLayer(routeLayer);routeLayer=L.polyline(routeCoords,{color:'#18745b',weight:5}).addTo(map);map.fitBounds(routeLayer.getBounds());$('miles').textContent=miles(routeMiles);makeDays();getElevation(routeCoords);status('Saved trip loaded.')}
+function importGPX(file){let fr=new FileReader();fr.onload=()=>{try{let doc=new DOMParser().parseFromString(fr.result,'text/xml'),pts=[...doc.querySelectorAll('trkpt,rtept')].map(x=>[+x.getAttribute('lat'),+x.getAttribute('lon')]);if(pts.length<2)throw Error();routeCoords=pts;routeMiles=calcDistance(pts);if(routeLayer)map.removeLayer(routeLayer);routeLayer=L.polyline(pts,{color:'#18745b',weight:5}).addTo(map);map.fitBounds(routeLayer.getBounds());$('miles').textContent=miles(routeMiles);makeDays();getElevation(pts);status('GPX imported.')}catch(e){status('Could not read this GPX file.')}};fr.readAsText(file)}
+$('routeBtn').onclick=route;$('compareBtn').onclick=compareRoutes;$('daily').onchange=()=>{if(routeMiles)makeDays()};$('campBtn').onclick=()=>findPois('camp');$('waterBtn').onclick=()=>findPois('water');$('shopBtn').onclick=()=>findPois('shop');$('clearPoi').onclick=()=>poiLayer.clearLayers();$('lanesBtn').onclick=()=>showRoadInfrastructure('lanes');$('friendlyBtn').onclick=()=>showRoadInfrastructure('friendly');$('clearRoads').onclick=()=>roadLayer.clearLayers();$('gpxBtn').onclick=exportGPX;$('saveBtn').onclick=save;$('loadBtn').onclick=load;$('importBtn').onclick=()=>$('gpxFile').click();$('gpxFile').onchange=e=>e.target.files[0]&&importGPX(e.target.files[0]);
+$('locBtn').onclick=()=>navigator.geolocation?.getCurrentPosition(p=>{$('start').value=`${p.coords.latitude}, ${p.coords.longitude}`;map.setView([p.coords.latitude,p.coords.longitude],12);status('Current location added as starting point.')},()=>status('Location permission was not available.'));
+map.on('click',e=>{if(!routeCoords.length){$('start').value=`${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`;status('Map point set as start. Enter a destination.')}else{$('end').value=`${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`;status('Map point set as destination. Press Create route.')}});
+$('offlineBtn').onclick=async()=>{if('serviceWorker'in navigator){try{await navigator.serviceWorker.register('./sw.js');$('offlineStatus').textContent='App shell cached. Previously viewed map tiles may remain available; routing and place searches still need internet.'}catch(e){$('offlineStatus').textContent='Offline setup requires hosting this app over HTTPS.'}}else $('offlineStatus').textContent='This browser does not support service workers.'};
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script>
+</body></html>

@@ -1,0 +1,10 @@
+{
+  "name": "TouringCycle Bicycle Touring Planner",
+  "short_name": "TouringCycle",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f1",
+  "theme_color": "#173c35",
+  "description": "Plan multi-day bicycle touring and bikepacking routes.",
+  "icons": []
+}
